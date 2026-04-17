@@ -1,0 +1,14 @@
+.env
+.local/
+apps/api/uploads/
+logs/
+node_modules/
+apps/*/node_modules/
+apps/*/dist/
+packages/*/node_modules/
+packages/*/dist/
+dist/
+.angular/
+.idea/
+*.iml
+*.log

@@ -1,0 +1,687 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum RoleCode {
+  ADMIN
+  OPERATOR
+  CUSTOMER
+}
+
+enum OrderStatus {
+  DRAFT
+  PENDING_CONFIRMATION
+  CONFIRMED
+  SCHEDULED
+  IN_PRODUCTION
+  READY_FOR_DISPATCH
+  IN_TRANSIT
+  DELIVERED
+  CANCELLED
+}
+
+enum OrderOrigin {
+  WEBAPP
+  WHATSAPP
+  MANUAL
+  PRESENTIAL
+  REFERRED
+  OTHER
+}
+
+enum CaptureMethod {
+  SELF_SERVICE
+  ASSISTED_BY_ADMIN
+  ASSISTED_BY_OPERATOR
+}
+
+enum PaymentStatus {
+  PENDING
+  PARTIAL
+  PAID
+  REFUNDED
+  FAILED
+}
+
+enum ContactChannel {
+  WHATSAPP
+  PHONE
+  EMAIL
+  INSTAGRAM
+  WEB
+  IN_PERSON
+  OTHER
+}
+
+enum FollowUpStatus {
+  OPEN
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum LotStatus {
+  PLANNED
+  IN_PRODUCTION
+  COMPLETED
+  QUARANTINED
+  EXHAUSTED
+  EXPIRED
+}
+
+enum IngredientUnit {
+  G
+  ML
+}
+
+enum AlertSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum CustomerSegment {
+  NEW
+  ACTIVE
+  TO_CONTACT
+  AT_RISK
+  INACTIVE
+}
+
+model Role {
+  id          String   @id @default(uuid())
+  code        RoleCode @unique
+  name        String
+  description String?
+  users       User[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model User {
+  id               String    @id @default(uuid())
+  roleId           String
+  role             Role      @relation(fields: [roleId], references: [id])
+  firstName        String
+  lastName         String
+  email            String    @unique
+  passwordHash     String
+  phone            String?
+  isActive         Boolean   @default(true)
+  lastLoginAt      DateTime?
+  refreshTokenHash String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  deletedAt        DateTime?
+  createdBy        String?
+  updatedBy        String?
+
+  @@index([roleId])
+  @@index([deletedAt])
+}
+
+model Customer {
+  id                      String               @id @default(uuid())
+  firstName               String
+  lastName                String?
+  businessName            String?
+  whatsapp                String?              @unique
+  alternatePhone          String?
+  email                   String?              @unique
+  passwordHash            String?
+  notes                   String?              @db.Text
+  segment                 CustomerSegment      @default(NEW)
+  preferredDeliveryWindow String?
+  preferredPaymentMethod  String?
+  lastOrderAt             DateTime?
+  totalOrders             Int                  @default(0)
+  totalSpent              Decimal              @default(0) @db.Decimal(12, 2)
+  isActive                Boolean              @default(true)
+  addresses               CustomerAddress[]
+  contactLogs             CustomerContactLog[]
+  followUpTasks           FollowUpTask[]
+  orders                  Order[]
+  alerts                  Alert[]
+  createdAt               DateTime             @default(now())
+  updatedAt               DateTime             @updatedAt
+  deletedAt               DateTime?
+  createdBy               String?
+  updatedBy               String?
+
+  @@index([segment])
+  @@index([deletedAt])
+}
+
+model CustomerAddress {
+  id             String   @id @default(uuid())
+  customerId     String
+  customer       Customer @relation(fields: [customerId], references: [id])
+  label          String
+  contactName    String?
+  contactPhone   String?
+  line1          String
+  line2          String?
+  neighborhood   String?
+  city           String
+  state          String?
+  country        String   @default("CO")
+  references     String?  @db.Text
+  latitude       Decimal? @db.Decimal(10, 7)
+  longitude      Decimal? @db.Decimal(10, 7)
+  isPrimary      Boolean  @default(false)
+  isActive       Boolean  @default(true)
+  deliveryOrders Order[]  @relation("OrderDeliveryAddress")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  deletedAt      DateTime?
+  createdBy      String?
+  updatedBy      String?
+
+  @@index([customerId])
+  @@index([deletedAt])
+}
+
+model CustomerContactLog {
+  id            String         @id @default(uuid())
+  customerId    String
+  customer      Customer       @relation(fields: [customerId], references: [id])
+  channel       ContactChannel
+  summary       String
+  details       String?        @db.Text
+  outcome       String?
+  nextContactAt DateTime?
+  source        String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  createdBy     String?
+  updatedBy     String?
+
+  @@index([customerId, createdAt])
+}
+
+model FollowUpTask {
+  id           String         @id @default(uuid())
+  customerId   String?
+  customer     Customer?      @relation(fields: [customerId], references: [id])
+  orderId      String?
+  order        Order?         @relation(fields: [orderId], references: [id])
+  title        String
+  description  String?        @db.Text
+  dueDate      DateTime?
+  status       FollowUpStatus @default(OPEN)
+  priority     Int            @default(3)
+  assignedToId String?
+  completedAt  DateTime?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  deletedAt    DateTime?
+  createdBy    String?
+  updatedBy    String?
+
+  @@index([customerId])
+  @@index([orderId])
+  @@index([status, dueDate])
+}
+
+model Category {
+  id          String    @id @default(uuid())
+  name        String
+  slug        String    @unique
+  description String?
+  sortOrder   Int       @default(0)
+  isActive    Boolean   @default(true)
+  products    Product[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+  createdBy   String?
+  updatedBy   String?
+
+  @@unique([name, deletedAt])
+  @@index([deletedAt])
+}
+
+model Supplier {
+  id          String          @id @default(uuid())
+  name        String
+  contactName String?
+  whatsapp    String?
+  phone       String?
+  email       String?
+  notes       String?         @db.Text
+  products    Product[]
+  lots        ProductionLot[]
+  ingredients Ingredient[]
+  ingredientLots IngredientLot[]
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  deletedAt   DateTime?
+  createdBy   String?
+  updatedBy   String?
+
+  @@index([deletedAt])
+}
+
+model Product {
+  id                  String            @id @default(uuid())
+  categoryId          String
+  supplierId          String?
+  category            Category          @relation(fields: [categoryId], references: [id])
+  supplier            Supplier?         @relation(fields: [supplierId], references: [id])
+  name                String
+  slug                String            @unique
+  sku                 String            @unique
+  shortDescription    String?
+  longDescription     String?           @db.Text
+  imageUrl            String?
+  frozenStorageDays   Int               @default(90)
+  stockAlertThreshold Int               @default(10)
+  recipeYieldUnits    Int?
+  unitWeightGrams     Decimal?          @db.Decimal(10, 2)
+  trackLotes          Boolean           @default(true)
+  isActive            Boolean           @default(true)
+  packagingOptions    ProductPackaging[]
+  recipeItems         ProductRecipeItem[]
+  orderItems          OrderItem[]
+  lots                ProductionLot[]
+  lotConsumptions     LotConsumption[]
+  alerts              Alert[]
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+  deletedAt           DateTime?
+  createdBy           String?
+  updatedBy           String?
+
+  @@index([categoryId])
+  @@index([supplierId])
+  @@index([deletedAt])
+}
+
+model Ingredient {
+  id          String            @id @default(uuid())
+  supplierId  String?
+  supplier    Supplier?         @relation(fields: [supplierId], references: [id])
+  name        String
+  slug        String            @unique
+  sku         String            @unique
+  unit        IngredientUnit
+  description String?           @db.Text
+  isActive    Boolean           @default(true)
+  recipeItems ProductRecipeItem[]
+  lots        IngredientLot[]
+  consumptions IngredientLotConsumption[]
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  deletedAt   DateTime?
+  createdBy   String?
+  updatedBy   String?
+
+  @@index([supplierId])
+  @@index([deletedAt])
+}
+
+model ProductRecipeItem {
+  id           String     @id @default(uuid())
+  productId     String
+  ingredientId  String
+  product       Product    @relation(fields: [productId], references: [id])
+  ingredient    Ingredient @relation(fields: [ingredientId], references: [id])
+  quantity      Decimal    @db.Decimal(12, 2)
+  sortOrder     Int        @default(0)
+  notes         String?    @db.Text
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  createdBy     String?
+  updatedBy     String?
+
+  @@unique([productId, ingredientId])
+  @@index([productId, sortOrder])
+  @@index([ingredientId])
+}
+
+model ProductPackaging {
+  id             String      @id @default(uuid())
+  productId      String
+  product        Product     @relation(fields: [productId], references: [id])
+  name           String
+  sku            String      @unique
+  description    String?
+  weightGrams    Int?
+  unitsPerPack   Int?
+  price          Decimal     @db.Decimal(12, 2)
+  compareAtPrice Decimal?    @db.Decimal(12, 2)
+  cost           Decimal?    @db.Decimal(12, 2)
+  isDefault      Boolean     @default(false)
+  isActive       Boolean     @default(true)
+  orderItems     OrderItem[]
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  deletedAt      DateTime?
+  createdBy      String?
+  updatedBy      String?
+
+  @@index([productId])
+  @@index([deletedAt])
+}
+
+model Order {
+  id                   String               @id @default(uuid())
+  number               String               @unique
+  customerId           String
+  deliveryAddressId    String?
+  customer             Customer             @relation(fields: [customerId], references: [id])
+  deliveryAddress      CustomerAddress?     @relation("OrderDeliveryAddress", fields: [deliveryAddressId], references: [id])
+  status               OrderStatus          @default(DRAFT)
+  paymentStatus        PaymentStatus        @default(PENDING)
+  origin               OrderOrigin
+  captureMethod        CaptureMethod
+  requestedDeliveryAt  DateTime?
+  deliverySlot         String?
+  subtotal             Decimal              @default(0) @db.Decimal(12, 2)
+  discountTotal        Decimal              @default(0) @db.Decimal(12, 2)
+  shippingTotal        Decimal              @default(0) @db.Decimal(12, 2)
+  total                Decimal              @default(0) @db.Decimal(12, 2)
+  notes                String?              @db.Text
+  internalNotes        String?              @db.Text
+  sourceReference      String?
+  placedAt             DateTime             @default(now())
+  confirmedAt          DateTime?
+  deliveredAt          DateTime?
+  assignedToId         String?
+  deliveryName         String?
+  deliveryPhone        String?
+  deliveryLine1        String
+  deliveryLine2        String?
+  deliveryNeighborhood String?
+  deliveryCity         String
+  deliveryState        String?
+  deliveryCountry      String               @default("CO")
+  deliveryReferences   String?              @db.Text
+  items                OrderItem[]
+  payments             Payment[]
+  lotAllocations       LotOrderAllocation[]
+  lotConsumptions      LotConsumption[]
+  followUpTasks        FollowUpTask[]
+  statusHistory        OrderStatusHistory[]
+  alerts               Alert[]
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+  deletedAt            DateTime?
+  createdBy            String?
+  updatedBy            String?
+
+  @@index([customerId])
+  @@index([deliveryAddressId])
+  @@index([status, requestedDeliveryAt])
+  @@index([origin, captureMethod])
+  @@index([deletedAt])
+}
+
+model OrderItem {
+  id             String               @id @default(uuid())
+  orderId        String
+  productId      String
+  packagingId    String
+  order          Order                @relation(fields: [orderId], references: [id])
+  product        Product              @relation(fields: [productId], references: [id])
+  packaging      ProductPackaging     @relation(fields: [packagingId], references: [id])
+  quantity       Int
+  unitPrice      Decimal              @db.Decimal(12, 2)
+  unitCost       Decimal?             @db.Decimal(12, 2)
+  totalPrice     Decimal              @db.Decimal(12, 2)
+  notes          String?
+  lotAllocations LotOrderAllocation[]
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  @@index([orderId])
+  @@index([productId])
+  @@index([packagingId])
+}
+
+model Payment {
+  id         String        @id @default(uuid())
+  orderId    String
+  order      Order         @relation(fields: [orderId], references: [id])
+  amount     Decimal       @db.Decimal(12, 2)
+  method     String
+  reference  String?
+  status     PaymentStatus @default(PENDING)
+  paidAt     DateTime?
+  notes      String?
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+  createdBy  String?
+  updatedBy  String?
+
+  @@index([orderId])
+  @@index([status, paidAt])
+}
+
+model ProductionLot {
+  id            String               @id @default(uuid())
+  code          String               @unique
+  productId     String
+  supplierId    String?
+  product       Product                 @relation(fields: [productId], references: [id])
+  supplier      Supplier?               @relation(fields: [supplierId], references: [id])
+  producedAt    DateTime
+  expiresAt     DateTime
+  plannedUnits  Int                     @default(0)
+  producedUnits Int
+  availableUnits Int
+  reservedUnits Int                     @default(0)
+  usedUnits     Int                     @default(0)
+  unitCost      Decimal                 @default(0) @db.Decimal(12, 2)
+  totalCost     Decimal                 @default(0) @db.Decimal(12, 2)
+  status        LotStatus               @default(PLANNED)
+  notes         String?                 @db.Text
+  allocations   LotOrderAllocation[]
+  consumptions  LotConsumption[]
+  ingredientConsumptions IngredientLotConsumption[]
+  wastes        LotWaste[]
+  alerts        Alert[]
+  createdAt     DateTime                @default(now())
+  updatedAt     DateTime                @updatedAt
+  deletedAt     DateTime?
+  createdBy     String?
+  updatedBy     String?
+
+  @@index([productId, expiresAt])
+  @@index([status])
+  @@index([deletedAt])
+}
+
+model IngredientLot {
+  id               String                     @id @default(uuid())
+  code             String                     @unique
+  ingredientId     String
+  supplierId       String?
+  ingredient       Ingredient                 @relation(fields: [ingredientId], references: [id])
+  supplier         Supplier?                  @relation(fields: [supplierId], references: [id])
+  receivedAt       DateTime
+  expiresAt        DateTime?
+  receivedQuantity Decimal                    @db.Decimal(12, 2)
+  availableQuantity Decimal                   @db.Decimal(12, 2)
+  unitCost         Decimal                    @default(0) @db.Decimal(12, 2)
+  totalCost        Decimal                    @default(0) @db.Decimal(12, 2)
+  notes            String?                    @db.Text
+  consumptions     IngredientLotConsumption[]
+  createdAt        DateTime                   @default(now())
+  updatedAt        DateTime                   @updatedAt
+  deletedAt        DateTime?
+  createdBy        String?
+  updatedBy        String?
+
+  @@index([ingredientId, expiresAt])
+  @@index([supplierId])
+  @@index([deletedAt])
+}
+
+model IngredientLotConsumption {
+  id              String         @id @default(uuid())
+  lotId           String
+  ingredientId    String
+  productionLotId String?
+  lot             IngredientLot  @relation(fields: [lotId], references: [id])
+  ingredient      Ingredient     @relation(fields: [ingredientId], references: [id])
+  productionLot   ProductionLot? @relation(fields: [productionLotId], references: [id])
+  quantity        Decimal        @db.Decimal(12, 2)
+  reason          String
+  notes           String?        @db.Text
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  createdBy       String?
+  updatedBy       String?
+
+  @@index([lotId])
+  @@index([ingredientId])
+  @@index([productionLotId])
+}
+
+model LotConsumption {
+  id         String        @id @default(uuid())
+  lotId      String
+  productId  String
+  lot        ProductionLot @relation(fields: [lotId], references: [id])
+  product    Product       @relation(fields: [productId], references: [id])
+  quantity   Int
+  reason     String
+  orderId    String?
+  order      Order?        @relation(fields: [orderId], references: [id])
+  recordedAt DateTime      @default(now())
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+  createdBy  String?
+  updatedBy  String?
+
+  @@index([lotId])
+  @@index([productId])
+}
+
+model LotWaste {
+  id         String        @id @default(uuid())
+  lotId      String
+  lot        ProductionLot @relation(fields: [lotId], references: [id])
+  quantity   Int
+  reason     String
+  recordedAt DateTime      @default(now())
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+  createdBy  String?
+  updatedBy  String?
+
+  @@index([lotId, recordedAt])
+}
+
+model LotOrderAllocation {
+  id          String        @id @default(uuid())
+  lotId       String
+  orderId     String
+  orderItemId String?
+  lot         ProductionLot @relation(fields: [lotId], references: [id])
+  order       Order         @relation(fields: [orderId], references: [id])
+  orderItem   OrderItem?    @relation(fields: [orderItemId], references: [id])
+  quantity    Int
+  allocatedAt DateTime      @default(now())
+  notes       String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  createdBy   String?
+  updatedBy   String?
+
+  @@index([lotId])
+  @@index([orderId])
+  @@index([orderItemId])
+}
+
+model BusinessConfiguration {
+  id                    String   @id @default(uuid())
+  singletonKey          String   @unique @default("default")
+  businessName          String
+  businessWhatsapp      String
+  businessEmail         String?
+  businessAddress       String?
+  currency              String   @default("COP")
+  timezone              String   @default("America/Bogota")
+  deliveryCapacityPerDay Int     @default(50)
+  defaultLeadTimeHours  Int      @default(24)
+  lowStockThreshold     Int      @default(10)
+  lotExpiryAlertDays    Int      @default(7)
+  allowGuestCheckout    Boolean  @default(true)
+  settingsJson          Json?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  createdBy             String?
+  updatedBy             String?
+}
+
+model Alert {
+  id          String        @id @default(uuid())
+  customerId  String?
+  orderId     String?
+  productId   String?
+  lotId       String?
+  customer    Customer?     @relation(fields: [customerId], references: [id])
+  order       Order?        @relation(fields: [orderId], references: [id])
+  product     Product?      @relation(fields: [productId], references: [id])
+  lot         ProductionLot? @relation(fields: [lotId], references: [id])
+  type        String
+  title       String
+  description String?       @db.Text
+  severity    AlertSeverity @default(MEDIUM)
+  entityType  String?
+  entityId    String?
+  isResolved  Boolean       @default(false)
+  resolvedAt  DateTime?
+  metadata    Json?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  deletedAt   DateTime?
+  createdBy   String?
+  updatedBy   String?
+
+  @@index([severity, isResolved])
+  @@index([customerId])
+  @@index([orderId])
+  @@index([productId])
+  @@index([lotId])
+}
+
+model OrderStatusHistory {
+  id        String      @id @default(uuid())
+  orderId    String
+  order      Order       @relation(fields: [orderId], references: [id])
+  status     OrderStatus
+  notes      String?
+  createdAt  DateTime    @default(now())
+  createdBy  String?
+
+  @@index([orderId, createdAt])
+}
+
+model AuditLog {
+  id              String   @id @default(uuid())
+  actorUserId     String?
+  actorCustomerId String?
+  action          String
+  entityType      String
+  entityId        String
+  route           String?
+  httpMethod      String?
+  source          String?
+  beforeData      Json?
+  afterData       Json?
+  metadata        Json?
+  createdAt       DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([actorUserId, createdAt])
+  @@index([createdAt])
+}

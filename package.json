@@ -1,0 +1,36 @@
+{
+  "name": "anita-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "D2C frozen food assisted operations platform monorepo",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev-up.js",
+    "dev:up": "node scripts/dev-up.js",
+    "dev:down": "node scripts/dev-down.js",
+    "dev:status": "node scripts/dev-status.js",
+    "dev:db:up": "docker compose -f compose.dev.yaml up -d mysql",
+    "dev:db:down": "docker compose -f compose.dev.yaml stop mysql",
+    "dev:db:reset": "docker compose -f compose.dev.yaml down -v",
+    "dev:api": "npm run start:dev -w @anita-platform/api",
+    "dev:admin": "npm run start -w @anita-platform/admin-web",
+    "dev:client": "npm run start -w @anita-platform/client-web",
+    "build": "npm run build -w @anita-platform/shared-types && npm run build -w @anita-platform/shared-utils && npm run build -w @anita-platform/api && npm run build -w @anita-platform/admin-web && npm run build -w @anita-platform/client-web",
+    "test": "npm run test -w @anita-platform/api",
+    "test:admin": "npm run test -w @anita-platform/admin-web -- --watch=false --browsers=ChromeHeadless",
+    "test:client": "npm run test -w @anita-platform/client-web -- --watch=false --browsers=ChromeHeadless",
+    "lint": "npm run lint -w @anita-platform/api",
+    "prisma:generate": "npm run prisma:generate -w @anita-platform/api",
+    "prisma:validate": "npm run prisma:validate -w @anita-platform/api",
+    "prisma:migrate": "npm run prisma:deploy -w @anita-platform/api",
+    "prisma:migrate:dev": "npm run prisma:migrate:dev -w @anita-platform/api",
+    "prisma:deploy": "npm run prisma:deploy -w @anita-platform/api",
+    "prisma:seed": "npm run prisma:seed -w @anita-platform/api"
+  },
+  "engines": {
+    "node": ">=18.20.0"
+  }
+}
